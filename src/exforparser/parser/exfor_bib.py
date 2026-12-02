@@ -14,6 +14,7 @@ from pyparsing import *
 
 from .exfor_field import identifiers, main_identifiers
 from .exfor_block import get_identifier_details
+from .exfor_reaction import parse_parenthesis
 
 
 def correct_pub_year(ref):
@@ -104,8 +105,13 @@ def parse_main_bib(bib_block) -> dict:
                 """
                 A few entries has freetext afterwards a list of authors such as D0177, 40016, 30936
                 """
-                identifier_set = get_identifier_details(indentifier_body)
-                authors = "".join(identifier_set[0]["x4_code"][1:-1]).split(",")
+                # AUTHOR codes are a parenthesized list followed by optional notes.
+                # Apostrophes are literal characters inside the list.
+                author_text = "".join(indentifier_body).lstrip()
+                if not author_text.startswith("("):
+                    continue
+                _, closing_positions = parse_parenthesis(author_text, 0)
+                authors = author_text[1:closing_positions[-1]].split(",")
 
                 bib_dict["authors"] = [
                     {"name": authors[i].title().strip()} for i in range(len(authors))

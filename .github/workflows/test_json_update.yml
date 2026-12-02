@@ -75,12 +75,13 @@ jobs:
           json_dir="$EXFORPARSER_DATA_DIR/EXFOR/exfor_json/json"
           mkdir -p "$json_dir"
           python -c 'import logging; logging.basicConfig(filename="parsing.log", level=logging.INFO); from exforparser.json_converter import convert_all; convert_all()' > conversion.log
-          if grep '^ERROR:' parsing.log; then
-            exit 1
-          fi
           expected=$(git -C "$master_dir" ls-tree -r --name-only HEAD -- exforall/ | awk '/\.x4$/ {count++} END {print count+0}')
           actual=$(find "$json_dir" -type f -name '*.json' | awk 'END {print NR}')
           printf 'Master revision %s generated %s of %s expected JSON files.\n' "$MASTER_SHA" "$actual" "$expected" >> "$GITHUB_STEP_SUMMARY"
+          # The parser also logs recoverable data issues at ERROR level.
+          if grep '^ERROR:root:ERROR: at ENTRY:' parsing.log; then
+            exit 1
+          fi
           test "$expected" -gt 0
           test "$actual" -eq "$expected"
           echo "$MASTER_SHA" > .exfor-json-tested

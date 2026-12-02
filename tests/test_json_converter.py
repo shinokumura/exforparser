@@ -1,6 +1,23 @@
 """Tests for json_converter helper functions."""
 import pytest
 from exforparser.json_converter import _fill_missing_references
+from exforparser.parser.exfor_subentry import Subentry
+
+
+def test_multiline_author_names_with_apostrophes():
+    subentry = Subentry("001", [
+        "BIB                  1          3",
+        "AUTHOR     (A.A.L'vov,Yu.M.Odintsov,",
+        "           V.L.Sumatokhin)",
+        "           A.A.L'vov (in SJA) = A.A.Lbov (in AE)",
+        "ENDBIB               3",
+    ])
+
+    assert subentry.parse_main_bib_dict()["authors"] == [
+        {"name": "A.A.L'Vov"},
+        {"name": "Yu.M.Odintsov"},
+        {"name": "V.L.Sumatokhin"},
+    ]
 
 
 def _make_entry_json(has_001_refs=False, subent_refs=None):
