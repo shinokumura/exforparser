@@ -113,6 +113,22 @@ def test_missing_product_coordinates_with_isomer_column():
     assert state == ["0", None, "1"]
 
 
+def test_outgoing_energy_is_preserved_for_compound_without_mass_number(monkeypatch):
+    def unexpected_lookup(*args):
+        pytest.fail("A compound has no isotope-level lookup")
+
+    monkeypatch.setattr(data_process, "RIPL_Level", unexpected_lookup)
+    outgoing = data_process.get_outgoing(
+        "0", {},
+        {"target": "40-ZR-HYD", "sf4": "40-ZR-HYD", "sf5": "PAR",
+         "sf7": None, "process": "N,INL"},
+        {"heads": ["E-LVL"], "units": ["EV"], "data": [[1000.0]]},
+        [1.0],
+    )
+    assert outgoing[1] == [1000.0]
+    assert outgoing[-2:] == ([None], [None])
+
+
 def test_symbolic_isomer_state_is_preserved():
     assert _isomer_state_reformat("M") == "M"
 

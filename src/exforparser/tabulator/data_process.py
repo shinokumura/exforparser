@@ -597,10 +597,13 @@ def get_outgoing(pointer, locs, react_dict, data_dict_conv, data):
             )
         ] * len(data)
 
+    product = (react_dict["sf4"] or "").split("-")
     if (
         not react_dict["target"].endswith("-0")
         and react_dict["sf5"] == "PAR"
-        and react_dict["sf4"]
+        and len(product) >= 3
+        and product[0].isdigit()
+        and product[2].isdigit()
         and not react_dict["sf7"]
         and not any(p == react_dict["sf4"] for p in ("0-NN-1", "0-G-0"))
         and all(eo is not None for eo in e_out)
@@ -609,14 +612,9 @@ def get_outgoing(pointer, locs, react_dict, data_dict_conv, data):
     ):
         for e_lvl in e_out:
 
-            L = RIPL_Level(
-                react_dict["sf4"].split("-")[0],
-                react_dict["sf4"].split("-")[2],
-                e_lvl / 1e6,
-            )
-
-            level_num += [L.ripl_find_level_num()]
-            mt += [e_lvl_to_mt(L.ripl_find_level_num(), react_dict["process"])]
+            level = RIPL_Level(product[0], product[2], e_lvl / 1e6).ripl_find_level_num()
+            level_num.append(level)
+            mt.append(e_lvl_to_mt(level, react_dict["process"]))
 
         assert len(level_num) == len(e_out)
 
