@@ -96,6 +96,31 @@ def test_non_integer_isomer_state_is_rejected():
         _isomer_state_reformat(1.5)
 
 
+@pytest.mark.parametrize(("pointer", "suffix"), [("0", ""), ("2", "2")])
+def test_legacy_ratio_headings(pointer, suffix):
+    def heading(name):
+        return f"{name:10}{suffix}" if suffix else name
+
+    _, data, error, _, _, _, head, unit = data_process.get_y(
+        "21413", "002", pointer, {},
+        {"heads": ["EN", heading("RATIO"), heading("RATIO-ERR")],
+         "units": ["EV", "NO-DIM", "NO-DIM"],
+         "data": [[2.1e6], [1.3], [0.15]]},
+    )
+    assert (data, error, head, unit) == ([1.3], [0.15], "RATIO", "NO-DIM")
+
+
+def test_missing_observable_does_not_create_normalized_rows():
+    frame, *heads_and_units = data_process.process_general(
+        "21413-002-0",
+        {"reactions": {"002": {"0": {"children": [{"sf4": "33-AS-78-M/G"}]}}}},
+        {"heads": ["EN", "DATA-ERR"], "units": ["EV", "B"],
+         "data": [[2.1e6], [0.15]]},
+    )
+    assert frame.empty
+    assert heads_and_units == [None] * 4
+
+
 def test_missing_product_coordinates_with_isomer_column():
     data_dict = {
         "heads": ["DATA", "ELEMENT", "MASS", "ISOMER"],

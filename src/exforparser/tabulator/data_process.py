@@ -33,6 +33,7 @@ from .data_locations import (
     get_incident_energy_locs,
     get_y_locs,
     get_y_locs_by_pointer,
+    get_legacy_ratio_locs,
     get_en_locs_by_pointer,
     get_outgoing_e_locs,
     get_outgoing_e_locs_by_pointer,
@@ -224,6 +225,9 @@ def get_y(entnum, subent, pointer, locs, data_dict_conv):
     if not locs["locs_y"]:
         locs["locs_y"], locs["locs_dy"] = get_y_locs_by_pointer(pointer, data_dict_conv)
 
+    if not locs["locs_y"]:
+        locs["locs_y"], locs["locs_dy"] = get_legacy_ratio_locs(pointer, data_dict_conv)
+
     if len(locs["locs_y"]) == 1:
         data = data_dict_conv["data"][locs["locs_y"][0]]
 
@@ -247,9 +251,12 @@ def get_y(entnum, subent, pointer, locs, data_dict_conv):
                 for y, dy in zip(data, data_dict_conv["data"][locs["locs_dy"][0]])
             ]
 
-        elif any(
-            data_dict_conv["units"][locs["locs_dy"][0]] == arb
-            for arb in ("ARB-UNITS", "NO-DIM")
+        elif (
+            data_dict_conv["units"][locs["locs_dy"][0]] == "ARB-UNITS"
+            or (
+                data_dict_conv["units"][locs["locs_dy"][0]] == "NO-DIM"
+                and y_head != "RATIO"
+            )
         ):
             ddata_unit_flag = True
 
@@ -719,6 +726,9 @@ def process_general(entry_id, entry_json, data_dict_conv):
     locs, data, ddata, data_frame, data_unit_flag, ddata_unit_flag, y_head, y_unit = get_y(
         entnum, subent, pointer, locs, data_dict_conv
     )
+    if not data:
+        return pd.DataFrame(), None, None, y_head, y_unit
+
     data_frame = _observable_frame(react_dict, data_frame)
     # Once the data length is fixed, get MF number based on reaction
     mf = [get_mf(react_dict)] * len(data)

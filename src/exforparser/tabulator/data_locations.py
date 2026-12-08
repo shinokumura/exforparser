@@ -40,6 +40,17 @@ def get_y_locs_by_pointer(pointer, data_dict_conv):
     return locs_y, locs_dy
 
 
+def get_legacy_ratio_locs(pointer, data_dict_conv):
+    """Find inactive RATIO headings still present in historical EXFOR entries."""
+    for suffix in (pointer, "") if pointer != "0" else ("",):
+        head = f"{'RATIO':10}{suffix}" if suffix else "RATIO"
+        error = f"{'RATIO-ERR':10}{suffix}" if suffix else "RATIO-ERR"
+        columns = get_colmun_indexes(data_dict_conv, [head])
+        if columns:
+            return columns, get_colmun_indexes(data_dict_conv, [error])
+    return [], []
+
+
 def get_en_locs_by_pointer(pointer, data_dict_conv):
     data_heads_p = [
         h + " " * int(10 - len(h)) + pointer for h in d.get_incident_en_heads()
