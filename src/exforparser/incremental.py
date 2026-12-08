@@ -93,7 +93,10 @@ def refresh(*, bootstrap=False, baseline=None):
         json_converter.OUT_PATH = str(stage)
         try:
             for entry in changed:
-                process(entry, write_files=False)
+                try:
+                    process(entry, write_files=False)
+                except Exception as exc:
+                    raise RuntimeError(f"Tabulation failed for EXFOR entry {entry}") from exc
         finally:
             json_converter.OUT_PATH = old_root
 

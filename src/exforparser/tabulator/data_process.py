@@ -345,25 +345,15 @@ def get_residual(locs, react_dict, data_dict_conv):
                         limit_data_dict_by_locs(locs["locs_mass"], data_dict_conv),
                     )
 
-        if mass and elem and state:
+        if mass and elem:
+            isomers = state if state else [None] * len(mass)
             residual = [
                 (
-                    e.capitalize() + "-" + str(int(m)) + "-" + str(s)
-                    if s is not None
-                    else e.capitalize() + "-" + str(int(m))
-                )
-                for e, m, s in zip(elem, mass, state)
-            ]
-            residual_type = ["product"] * len(residual)
-
-        elif mass and elem and not state:
-            residual = [
-                (
-                    e.capitalize() + "-" + str(int(m))
-                    if e is not None and m is not None
+                    f"{e.capitalize()}-{int(m)}" + (f"-{s}" if s is not None else "")
+                    if e is not None and pd.notna(m)
                     else None
                 )
-                for e, m in zip(elem, mass)
+                for e, m, s in zip(elem, mass, isomers)
             ]
             residual_type = ["product"] * len(residual)
 

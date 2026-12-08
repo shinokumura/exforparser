@@ -96,6 +96,23 @@ def test_non_integer_isomer_state_is_rejected():
         _isomer_state_reformat(1.5)
 
 
+def test_missing_product_coordinates_with_isomer_column():
+    data_dict = {
+        "heads": ["DATA", "ELEMENT", "MASS", "ISOMER"],
+        "units": ["B", "NO-DIM", "NO-DIM", "NO-DIM"],
+        "data": [[1.0, 2.0, 3.0], [54.0, None, 54.0], [125.0, 126.0, None], [0.0, None, 1.0]],
+    }
+
+    _, mass, charge, state, residual, _ = get_residual(
+        {"locs_y": [0]}, {"sf4": "ELEM/MASS"}, data_dict,
+    )
+
+    assert residual == ["Xe-125-0", None, None]
+    assert mass == [125.0, 126.0, None]
+    assert charge == [54.0, None, 54.0]
+    assert state == ["0", None, "1"]
+
+
 def test_symbolic_isomer_state_is_preserved():
     assert _isomer_state_reformat("M") == "M"
 
