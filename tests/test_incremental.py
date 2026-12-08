@@ -11,7 +11,7 @@ from exforparser.sql.stored_insert import insert_bib, insert_reaction_index
 from exforparser.sql.stored_query import get_all_current_shas, list_of_reactions_and_entries
 
 
-def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch, tmp_path):
+def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch, tmp_path, caplog):
     database = tmp_path / "exfortables.sqlite"
     json_output = tmp_path / "exfor_json"
     tables_output = tmp_path / "exfortables_py"
@@ -44,6 +44,8 @@ def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch
 
     def export():
         root = Path(incremental.data_dir_files.OUT_PATH) / "exfortables_py" / "n"
+        with engine.connect() as conn:
+            titles = dict(conn.execute(select(exfor_bib.c.entry, exfor_bib.c.title)).all())
         for shared in (False, True):
             groups = list_of_reactions_and_entries("level_density", shared=shared)
             for target, reactions in groups.items():
@@ -54,9 +56,7 @@ def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch
                     (directory / "shared.txt").write_text("\n".join(sorted(entries)))
                 else:
                     for entry_id in entries:
-                        (directory / f"{entry_id}.txt").write_text(
-                            current.get(entry_id[:5], "")
-                        )
+                        (directory / f"{entry_id}.txt").write_text(titles[entry_id[:5]])
 
     monkeypatch.setattr(incremental, "process", tabulate)
     monkeypatch.setattr(incremental, "export_all", export)
@@ -98,3 +98,20 @@ def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch
     )
     incremental.refresh(baseline="previous")
     assert processed == ["10002"]
+
+    def tabulate_with_error(entry, *, write_files):
+        tabulate(entry, write_files=write_files)
+        if entry == "10001":
+            raise ValueError("invalid test entry")
+
+    monkeypatch.setattr(incremental, "process", tabulate_with_error)
+    current = {**current, "10001": "failed", "10006": "f"}
+    incremental.refresh()
+
+    assert "Skipping EXFOR entry 10001" in caplog.text
+    with engine.connect() as conn:
+        assert conn.scalar(select(exfor_bib.c.title).where(exfor_bib.c.entry == "10001")) == "new"
+    assert get_all_current_shas() == {**current, "10001": "new"}
+    assert json.loads((json_output / "json/100/10001.json").read_text()) == {"sha": "new"}
+    assert json.loads((json_output / "json/100/10006.json").read_text()) == {"sha": "f"}
+    assert (tables_output / "n/1-H-1/10001-002-0.txt").read_text() == "new"

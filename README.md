@@ -201,6 +201,13 @@ only added and changed entries, removes deleted entries, and regenerates
 affected EXFORTABLES files. Shared tables retain rows from unchanged entries.
 When the published master revision matches the current one, conversion is skipped.
 
+Entry-level conversion failures are logged in GitHub Actions and the remaining
+entries are processed. Incremental runs retain the last successful version of
+a failed entry when available. Full rebuilds omit entries that fail. Individual
+table export errors handled by the exporters are logged as well. A full rebuild
+with no successful entries, database operational failures during tabulation,
+and failed pushes still fail the run.
+
 Publishing records the source revision in `.exfor-master-sha` in both output
 repositories. After both pushes succeed, the workflow attempts to cache
 SQLite for future incremental runs. It automatically rebuilds both outputs

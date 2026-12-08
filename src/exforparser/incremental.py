@@ -6,37 +6,27 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sqlalchemy.exc import OperationalError
+
 from exforparser import json_converter
 from exforparser.config import EXFOR_DB, EXFOR_JSON_GIT_REPO_PATH, EXFORTABLES_PY_GIT_REPO_PATH, engines
 from exforparser.parser.exfor_entry import get_entry_update_date
 from exforparser.parser.list_x4files import entry_blobs, entry_index_rows, repo
 from exforparser.sql.indexes import create_db_indexes
 from exforparser.sql.initialize import initialize_db
-from exforparser.sql.stored_insert import insert_history_bulk, remove_entry_data
+from exforparser.sql.stored_insert import entry_transaction, insert_history_bulk, remove_entry_data
 from exforparser.sql.stored_query import get_all_current_shas, observable_export_scope, observable_groups
 from exforparser.tabulate import process
 from exforparser.tabulator import data_dir_files
 from exforparser.tabulator.data_observables import export_all
 
 
-class _ExportErrors(logging.Handler):
-    def emit(self, record):
-        if record.getMessage().startswith("ERROR: at "):
-            raise RuntimeError(record.getMessage()) from (
-                record.exc_info[1] if record.exc_info else None
-            )
-
-
 def _render(root):
     old_root = data_dir_files.OUT_PATH
     data_dir_files.OUT_PATH = str(root)
-    logger = logging.getLogger()
-    errors = _ExportErrors(level=logging.ERROR)
-    logger.addHandler(errors)
     try:
         export_all()
     finally:
-        logger.removeHandler(errors)
         data_dir_files.OUT_PATH = old_root
     tables = root / "exfortables_py"
     return {path.relative_to(tables) for path in tables.rglob("*.txt")}
@@ -85,20 +75,33 @@ def refresh(*, bootstrap=False, baseline=None):
             groups = observable_groups(affected)
             with observable_export_scope(affected, groups):
                 before = _render(stage / "before")
-            remove_entry_data(affected, deleted)
+            remove_entry_data(deleted, deleted)
 
         json_stage = stage / "exfor_json" / "json"
         json_stage.mkdir(parents=True)
         old_root = json_converter.OUT_PATH
         json_converter.OUT_PATH = str(stage)
+        successful = {}
         try:
-            for entry in changed:
+            for entry, sha in changed.items():
                 try:
-                    process(entry, write_files=False)
-                except Exception as exc:
-                    raise RuntimeError(f"Tabulation failed for EXFOR entry {entry}") from exc
+                    with entry_transaction():
+                        if entry in previous:
+                            remove_entry_data((entry,), ())
+                        process(entry, write_files=False)
+                except OperationalError:
+                    raise
+                except Exception:
+                    logging.exception("Skipping EXFOR entry %s after tabulation failed", entry)
+                else:
+                    successful[entry] = sha
         finally:
             json_converter.OUT_PATH = old_root
+
+        if bootstrap and not successful:
+            raise RuntimeError("No EXFOR entry could be tabulated for the initial build")
+        failed = changed.keys() - successful.keys()
+        logging.info("Tabulated %d entries, skipped %d", len(successful), len(failed))
 
         if bootstrap:
             create_db_indexes(engines["exfor"])
@@ -108,7 +111,7 @@ def refresh(*, bootstrap=False, baseline=None):
                 if not any(part.startswith(".") for part in relative.parts):
                     before.add(relative)
         else:
-            with observable_export_scope(set(changed), groups | observable_groups(changed)):
+            with observable_export_scope(set(changed), groups | observable_groups(successful)):
                 after = _render(stage)
 
         for path in before - after:
@@ -121,17 +124,17 @@ def refresh(*, bootstrap=False, baseline=None):
 
         for entry in deleted:
             (json_output / entry[:3] / f"{entry}.json").unlink(missing_ok=True)
-        for entry in changed:
+        for entry in successful:
             path = Path(entry[:3]) / f"{entry}.json"
             destination = json_output / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(json_stage / path, destination)
         if bootstrap:
             for path in json_output.glob("*/*.json"):
-                if path.stem not in current:
+                if path.stem not in successful:
                     path.unlink()
 
-        insert_history_bulk(entry_index_rows(changed))
+        insert_history_bulk(entry_index_rows(successful))
 
 
 def main():

@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from contextlib import redirect_stdout
 from datetime import datetime
+from tempfile import NamedTemporaryFile
 
 from .data_dir_files import target_reformat
 from .data_stat import thermal_mean
@@ -398,14 +399,20 @@ def _write_exfor_table(file, entry_id, main_bib_dict, react_dict, mt, df, column
     line per DataFrame row produced by *fmt_row(row)*.
     """
     os.makedirs(os.path.dirname(file), exist_ok=True)
-    with open(file, "w") as f:
-        with pd.option_context("display.float_format", "{:11.5e}".format):
-            with redirect_stdout(f):
-                bib_table(entry_id, main_bib_dict, react_dict, mt, df)
-                print("#")
-                print(column_header)
-                for _, row in df.iterrows():
-                    print(fmt_row(row))
+    f = NamedTemporaryFile(mode="w", dir=os.path.dirname(file), delete=False)
+    try:
+        with f:
+            with pd.option_context("display.float_format", "{:11.5e}".format):
+                with redirect_stdout(f):
+                    bib_table(entry_id, main_bib_dict, react_dict, mt, df)
+                    print("#")
+                    print(column_header)
+                    for _, row in df.iterrows():
+                        print(fmt_row(row))
+        os.replace(f.name, file)
+    finally:
+        if os.path.exists(f.name):
+            os.unlink(f.name)
 
 
 def write_to_exfortables_format_sig(entry_id, dir, file, main_bib_dict, react_dict, mt, df):

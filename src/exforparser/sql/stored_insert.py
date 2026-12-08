@@ -1,3 +1,6 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import pandas as pd
 from datetime import datetime, timezone
 from sqlalchemy import insert, update, select
@@ -13,6 +16,30 @@ from .models_core import (
     exfor_histories,
 )
 from exforparser.config import engines
+
+
+_entry_connection = ContextVar("entry_connection", default=None)
+
+
+@contextmanager
+def entry_transaction():
+    """Use one transaction for all writes that belong to an entry refresh."""
+    with engines["exfor"].begin() as connection:
+        token = _entry_connection.set(connection)
+        try:
+            yield
+        finally:
+            _entry_connection.reset(token)
+
+
+@contextmanager
+def _write_connection():
+    connection = _entry_connection.get()
+    if connection is not None:
+        yield connection
+    else:
+        with engines["exfor"].begin() as connection:
+            yield connection
 
 
 def ensure_exfor_data_frame_columns(connection):
@@ -38,26 +65,26 @@ def ensure_exfor_data_frame_columns(connection):
 
 
 def insert_bib(dictlist):
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_bib)
         connection.execute(stmt, dictlist)
 
 
 def insert_experimental_info(dictlist):
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_experimental_condition)
         connection.execute(stmt, dictlist)
 
 
 def insert_native_data(datadict):
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_native_data)
         connection.execute(stmt, datadict)
 
 
 def insert_df_to_data(df):
     df2 = df.astype(object).where(pd.notnull(df), None)
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         ensure_exfor_data_frame_columns(connection)
         df2.to_sql(
             "exfor_data",
@@ -70,26 +97,26 @@ def insert_df_to_data(df):
 def insert_reference(dictlist):
     if not dictlist:
         return
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_references)
         connection.execute(stmt, dictlist)
 
 
 def insert_reaction(dictlist):
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_reactions)
         connection.execute(stmt, dictlist)
 
 
 def insert_reaction_index(dictlist):
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         stmt = insert(exfor_indexes)
         connection.execute(stmt, dictlist)
 
 
 def remove_entry_data(entries, deleted):
     """Remove tabulated rows that will be replaced, and retire deleted entries."""
-    with engines["exfor"].begin() as connection:
+    with _write_connection() as connection:
         for entry in entries:
             for table in (
                 exfor_bib, exfor_reactions, exfor_references, exfor_indexes,
@@ -100,11 +127,12 @@ def remove_entry_data(entries, deleted):
                 else:
                     condition = table.c.entry_id.between(entry + "-", entry + ".")
                 connection.execute(table.delete().where(condition))
-        connection.execute(
-            exfor_histories.update()
-            .where(exfor_histories.c.entry.in_(deleted), exfor_histories.c.is_current.is_(True))
-            .values(is_current=False)
-        )
+        if deleted:
+            connection.execute(
+                exfor_histories.update()
+                .where(exfor_histories.c.entry.in_(deleted), exfor_histories.c.is_current.is_(True))
+                .values(is_current=False)
+            )
 
 
 def upsert_entry_history(entry: str, sha1: str, latest_trans: str) -> None:
