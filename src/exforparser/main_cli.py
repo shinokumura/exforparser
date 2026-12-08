@@ -9,6 +9,7 @@ from exforparser.sql.initialize import initialize_db, load_pickles
 from exforparser.json_converter import convert, convert_all, convert_updated_entry
 from exforparser.tabulate import process, process_all, process_updated_entry
 from exforparser.tabulator.data_observables import (
+    export_all,
     crosssection,
     thermal,
     resonance_spacing,
@@ -170,21 +171,7 @@ def cli():
             exit()
 
         if args.observables == "all":
-            crosssection()
-            angular_distribution()
-            energy_distribution()
-            double_differential_cross_section()
-            fission_yield()
-            neutron_observables()
-            resonance_integral(pure_exfor=True)
-            macs(pure_exfor=True)
-            gamma_gamma(pure_exfor=True)
-            resonance_spacing(pure_exfor=True)
-            resonance_parameter(pure_exfor=True)
-            level_density(pure_exfor=True)
-            strength_function(pure_exfor=True)
-            transmission(pure_exfor=True)
-            thermal("thermal", pure_exfor=True)
+            export_all()
 
         elif args.observables == "legacy":
             thermal("thermal")

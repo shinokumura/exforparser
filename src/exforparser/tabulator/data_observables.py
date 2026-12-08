@@ -69,6 +69,25 @@ pd.set_option("display.max_rows", None, "display.max_columns", None)
 pd.set_option("display.width", 2000, "max_colwidth", None)
 
 
+def export_all():
+    """Write all pure EXFOR tables using the current database query scope."""
+    crosssection()
+    angular_distribution()
+    energy_distribution()
+    double_differential_cross_section()
+    fission_yield()
+    neutron_observables()
+    resonance_integral(pure_exfor=True)
+    macs(pure_exfor=True)
+    gamma_gamma(pure_exfor=True)
+    resonance_spacing(pure_exfor=True)
+    resonance_parameter(pure_exfor=True)
+    level_density(pure_exfor=True)
+    strength_function(pure_exfor=True)
+    transmission(pure_exfor=True)
+    thermal("thermal", pure_exfor=True)
+
+
 def _iter_entry_data(obs_type, entries, chunk_size=25):
     """Fetch one target/reaction entry batch, then yield per-entry dataframes."""
     for start in range(0, len(entries), chunk_size):
@@ -395,7 +414,7 @@ def macs(pure_exfor=False):
 
 
 def _generic_scalar_observable(obs_type, pure_exfor=False):
-    target_dict = list_of_reactions_and_entries(obs_type)
+    target_dict = list_of_reactions_and_entries(obs_type, shared=True)
     for target in target_dict:
         for reaction, entries in target_dict[target].items():
             print(f"{obs_type}():", target, reaction)

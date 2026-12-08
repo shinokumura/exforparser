@@ -3,6 +3,7 @@
 import sys
 
 from exforparser import main_cli
+from exforparser.tabulator import data_observables
 
 
 class _AvailableEngine:
@@ -10,7 +11,7 @@ class _AvailableEngine:
         return object()
 
 
-def _record_observable_calls(monkeypatch):
+def _record_observable_calls(monkeypatch, module=main_cli):
     calls = []
     observable_functions = (
         "crosssection",
@@ -31,7 +32,7 @@ def _record_observable_calls(monkeypatch):
     )
     for function_name in observable_functions:
         monkeypatch.setattr(
-            main_cli,
+            module,
             function_name,
             lambda *args, _name=function_name, **kwargs: calls.append(
                 (_name, args, kwargs)
@@ -43,7 +44,7 @@ def _record_observable_calls(monkeypatch):
 def test_all_writes_only_to_pure_exfor_tree(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["exforparser", "-o", "all"])
     monkeypatch.setitem(main_cli.engines, "exfor", _AvailableEngine())
-    calls = _record_observable_calls(monkeypatch)
+    calls = _record_observable_calls(monkeypatch, data_observables)
 
     main_cli.cli()
 

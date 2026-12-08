@@ -89,7 +89,7 @@ The two commands are intentionally separate: tabulation populates SQLite,
 while observable export queries SQLite to create the text files.
 
 For a complete rebuild, use a new empty SQLite database and clean output trees.
-The GitHub Actions workflow does this automatically in an ephemeral runner.
+The GitHub Actions workflow provides a bootstrap mode for a full rebuild.
 
 ## Command-line interface
 
@@ -195,15 +195,18 @@ bibliography data.
 ## Automated generated-data updates
 
 The `Update generated EXFOR repositories` GitHub Actions workflow checks out
-`exfor_master`, `exfor_json`, and `exfortables_py` under the layout above. It
-then:
+`exfor_master`, `exfor_json`, and `exfortables_py`. It compares the master
+entry hashes and update metadata with the last published revision. It converts
+only added and changed entries, removes deleted entries, and regenerates
+affected EXFORTABLES files. Shared tables retain rows from unchanged entries.
+When the published master revision matches the current one, conversion is skipped.
 
-1. installs the current parser checkout;
-2. cleans the generated output trees;
-3. runs `exforparser -i -t all`;
-4. runs `exforparser -o all`;
-5. validates the SQLite database and checks that JSON/table files exist;
-6. optionally commits and pushes both generated-data repositories.
+Publishing records the source revision in `.exfor-master-sha` in both output
+repositories. After both pushes succeed, the workflow attempts to cache
+SQLite for future incremental runs. It automatically rebuilds both outputs
+on the first run, if the cache cannot be restored, or if the two publication
+markers disagree after a partial push. Set `bootstrap: true` only to force
+a full rebuild. SQLite is working data on the runner.
 
 ### Testing with forks
 
@@ -223,6 +226,8 @@ This uses the following test forks and performs a build without pushing:
 To test publication, add a `DATA_REPOS_TOKEN` Actions secret with Contents
 write access to `shinokumura/exfor_json` and
 `shinokumura/exfortables_py`, then run with `publish: true`.
+The separate `Test EXFOR JSON generation` workflow remains available for a
+manual JSON-only test.
 
 The `repository_owner` input is the single switch for all three repositories.
 Select `IAEA-NDS` only when the production repositories and credentials are
@@ -230,8 +235,8 @@ ready.
 
 ### Scheduled execution
 
-The workflow has a daily schedule at 15:00 UTC, but the scheduled job remains
-disabled until this repository variable is set:
+The workflow checks hourly at minute 17. Enable the scheduled job with this
+repository variable.
 
 ```text
 EXFOR_SCHEDULE_ENABLED=true
@@ -246,6 +251,9 @@ EXFOR_PUBLISH_OUTPUTS=false
 
 The safe defaults are the `shinokumura` forks and no publication. Workflow
 concurrency prevents overlapping updates.
+
+Set `EXFOR_UPDATE_RUNNER` to an available Linux runner label if a full rebuild
+needs more disk space or CPU than the default `ubuntu-latest` runner provides.
 
 ## Development
 

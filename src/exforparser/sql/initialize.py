@@ -2,10 +2,6 @@ import pandas as pd
 import json
 import os
 from sqlalchemy import text
-from doi_ref_parsing import (
-    ENTRY_DOI_PICKLE as DOI_REF_ENTRY_DOI_PICKLE,
-    REF_METADATA_PICKLE as DOI_REF_METADATA_PICKLE,
-)
 
 from exforparser.config import (
     engines,
@@ -92,6 +88,10 @@ def initialize_db():
 
 
 def load_pickles():
+    from doi_ref_parsing import (
+        ENTRY_DOI_PICKLE as DOI_REF_ENTRY_DOI_PICKLE,
+        REF_METADATA_PICKLE as DOI_REF_METADATA_PICKLE,
+    )
 
     entry_doi_pickle = _first_existing_path(DOI_REF_ENTRY_DOI_PICKLE, ENTRY_DOI_PICKLE)
     ref_metadata_pickle = _first_existing_path(DOI_REF_METADATA_PICKLE, REF_DOI_PICKLE)

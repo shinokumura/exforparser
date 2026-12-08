@@ -1,7 +1,10 @@
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import pandas as pd
 import numpy as np
-from sqlalchemy import select, distinct, or_, and_
+from sqlalchemy import select, distinct, or_, and_, tuple_
 
 from exforparser.submodules.utilities.reaction import resonance_parameter_sf6
 from .models_core import (
@@ -12,6 +15,29 @@ from .models_core import (
 )
 from exforparser.config import engines
 from .stored_insert import ensure_exfor_data_frame_columns
+
+
+_export_scope = ContextVar("exfor_export_scope", default=None)
+
+
+@contextmanager
+def observable_export_scope(entries, groups):
+    """Limit entry files to entries and shared tables to target/reaction groups."""
+    token = _export_scope.set((entries, groups))
+    try:
+        yield
+    finally:
+        _export_scope.reset(token)
+
+
+def observable_groups(entries):
+    stmt = select(exfor_indexes.c.target, exfor_indexes.c.process).where(
+        exfor_indexes.c.entry.in_(entries),
+        exfor_indexes.c.target.is_not(None),
+        exfor_indexes.c.process.is_not(None),
+    ).distinct()
+    with engines["exfor"].connect() as conn:
+        return {tuple(row) for row in conn.execute(stmt)}
 
 
 ################################################################################
@@ -102,13 +128,19 @@ def list_of_target(obs_type) -> list:
         return []
 
     stmt = select(distinct(exfor_indexes.c.target)).where(condition)
+    if (scope := _export_scope.get()) is not None:
+        entries, groups = scope
+        if obs_type == "resonance_parameter":
+            stmt = stmt.where(exfor_indexes.c.entry.in_(entries))
+        else:
+            stmt = stmt.where(exfor_indexes.c.target.in_({target for target, _ in groups}))
     with engines["exfor"].connect() as conn:
         results = conn.execute(stmt).fetchall()
 
     return sorted(row[0] for row in results)
 
 
-def list_of_reactions_and_entries(obs_type: str) -> dict:
+def list_of_reactions_and_entries(obs_type: str, *, shared=False) -> dict:
     if obs_type in ["xs", "thermal", "macs"]:
         conditions = exfor_indexes.c.sf6 == "SIG"
     elif obs_type == "angular_distribution":
@@ -140,6 +172,15 @@ def list_of_reactions_and_entries(obs_type: str) -> dict:
         .distinct()
         .order_by(exfor_indexes.c.target)
     )
+
+    if (scope := _export_scope.get()) is not None:
+        entries, groups = scope
+        if shared:
+            stmt = stmt.where(
+                tuple_(exfor_indexes.c.target, exfor_indexes.c.process).in_(groups)
+            )
+        else:
+            stmt = stmt.where(exfor_indexes.c.entry.in_(entries))
 
     with engines["exfor"].begin() as conn:
         results = conn.execute(stmt).fetchall()
@@ -203,6 +244,8 @@ def resonance_parameter_data_query(obs_type, sf6, target, reaction):
             exfor_indexes.c.process.in_(resonance_data_reaction),
         )
     )
+    if (scope := _export_scope.get()) is not None:
+        stmt_en = stmt_en.where(exfor_indexes.c.entry.in_(scope[0]))
 
     with engines["exfor"].connect() as conn:
         result = conn.execute(stmt_en).fetchall()
@@ -284,6 +327,9 @@ def resonance_parameter_data_query(obs_type, sf6, target, reaction):
 
 
 def observable_data_query(obs_type, target, reaction):
+    if (scope := _export_scope.get()) is not None and (target, reaction) not in scope[1]:
+        return data_query_by_id(obs_type, [None])
+
     conditions = [
         exfor_indexes.c.target == target,
         exfor_indexes.c.arbitrary_data.is_(False),

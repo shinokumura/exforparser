@@ -87,6 +87,26 @@ def insert_reaction_index(dictlist):
         connection.execute(stmt, dictlist)
 
 
+def remove_entry_data(entries, deleted):
+    """Remove tabulated rows that will be replaced, and retire deleted entries."""
+    with engines["exfor"].begin() as connection:
+        for entry in entries:
+            for table in (
+                exfor_bib, exfor_reactions, exfor_references, exfor_indexes,
+                exfor_native_data, exfor_experimental_condition, exfor_data,
+            ):
+                if "entry" in table.c:
+                    condition = table.c.entry == entry
+                else:
+                    condition = table.c.entry_id.between(entry + "-", entry + ".")
+                connection.execute(table.delete().where(condition))
+        connection.execute(
+            exfor_histories.update()
+            .where(exfor_histories.c.entry.in_(deleted), exfor_histories.c.is_current.is_(True))
+            .values(is_current=False)
+        )
+
+
 def upsert_entry_history(entry: str, sha1: str, latest_trans: str) -> None:
     """Update history for a single entry.
 

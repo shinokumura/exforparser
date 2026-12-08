@@ -249,10 +249,10 @@ def list_entries_from_pickle():
         raise NoPickelExistenceError("../" + ENTRY_INDEX_PICKLE)
 
 
-def _full_scan() -> pd.DataFrame:
-    """Build the entry index from scratch using a single ls-tree call + batch blob read."""
+def entry_blobs() -> dict[str, str]:
+    """Return the entry IDs and blob hashes in the checked-out Git revision."""
     ls_tree_out = repo.git.ls_tree("-r", "HEAD", "--", "exforall/")
-    entries = []
+    entries = {}
     for line in ls_tree_out.splitlines():
         # format: <mode> SP <type> SP <sha> TAB <path>
         meta, _, path = line.partition("\t")
@@ -260,16 +260,23 @@ def _full_scan() -> pd.DataFrame:
             continue
         blob_sha = meta.split()[2]
         entnum = os.path.basename(path).split(".", 1)[0]
-        entries.append({"entry": entnum, "sha1": blob_sha})
+        entries[entnum] = blob_sha
+    return entries
 
-    blob_entry_data = _batch_read_entry_lines([e["sha1"] for e in entries])
+
+def entry_index_rows(entries: dict[str, str]) -> pd.DataFrame:
+    blob_entry_data = _batch_read_entry_lines(list(entries.values()))
 
     rows = []
-    for e in entries:
-        trans_code, _ = blob_entry_data.get(e["sha1"], ("", None))
-        rows.append({"entry": e["entry"], "latest_trans": trans_code, "sha1": e["sha1"]})
+    for entry, sha in entries.items():
+        trans_code, _ = blob_entry_data.get(sha, ("", None))
+        rows.append({"entry": entry, "latest_trans": trans_code, "sha1": sha})
 
     return pd.DataFrame(rows, columns=["entry", "latest_trans", "sha1"])
+
+
+def _full_scan() -> pd.DataFrame:
+    return entry_index_rows(entry_blobs())
 
 
 def list_exfor_files(force: bool = False) -> pd.DataFrame:

@@ -18,13 +18,16 @@ from .exfor_subentry import Subentry
 from .exfor_block import get_block
 
 
-def get_entry_update_date():
+def get_entry_update_date(lines=None):
+    if lines is None:
+        file = os.path.join(MASTER_GIT_REPO_PATH, "entry_updatedate.dat")
+        with open(file) as f:
+            return get_entry_update_date(f)
+
     d = {}
-    file = os.path.join(MASTER_GIT_REPO_PATH, "entry_updatedate.dat")
-    with open(file) as f:
-        for line in f:
-            x = line.split(" ")
-            d.update({x[0]: {"last_update": x[1], "revisions": x[2].strip()}})
+    for line in lines:
+        x = line.split(" ")
+        d.update({x[0]: {"last_update": x[1], "revisions": x[2].strip()}})
     return d
 
 
