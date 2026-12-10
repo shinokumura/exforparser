@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import re
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +20,26 @@ from exforparser.sql.stored_query import get_all_current_shas, observable_export
 from exforparser.tabulate import process
 from exforparser.tabulator import data_dir_files
 from exforparser.tabulator.data_observables import export_all
+
+
+_TABLE_DATE_HEADER = re.compile(
+    rb"^([ \t]*#[ \t]+date created[ \t]*:[ \t]*)\d{4}-\d{2}-\d{2}([ \t]*\r?)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _copy_updated_table(source, destination):
+    """Keep the original file if the export only changed its date header."""
+    if destination.is_file():
+        old = destination.read_bytes()
+        new = source.read_bytes()
+        without_date = rb"\1\2"
+        if _TABLE_DATE_HEADER.sub(without_date, old, count=1) == _TABLE_DATE_HEADER.sub(
+            without_date, new, count=1
+        ):
+            return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
 
 
 def _render(root):
@@ -117,10 +138,7 @@ def refresh(*, bootstrap=False, baseline=None):
         for path in before - after:
             (tables_output / path).unlink(missing_ok=True)
         for path in after:
-            source = stage / "exfortables_py" / path
-            destination = tables_output / path
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, destination)
+            _copy_updated_table(stage / "exfortables_py" / path, tables_output / path)
 
         for entry in deleted:
             (json_output / entry[:3] / f"{entry}.json").unlink(missing_ok=True)

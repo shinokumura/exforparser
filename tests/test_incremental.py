@@ -3,12 +3,35 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 from sqlalchemy import create_engine, select
 
 from exforparser import incremental
 from exforparser.sql.models_core import exfor_bib, exfor_indexes
 from exforparser.sql.stored_insert import insert_bib, insert_reaction_index
 from exforparser.sql.stored_query import get_all_current_shas, list_of_reactions_and_entries
+
+
+@pytest.mark.parametrize("header", [
+    "#   Date created: ",
+    " #   Date Created          : ",
+    "#   date created: ",
+])
+def test_table_date_updates_only_when_content_changes(tmp_path, header):
+    source = tmp_path / "generated.txt"
+    destination = tmp_path / "published.txt"
+    original = f"{header}2026-12-09\n1.0 2.0\n"
+    destination.write_text(original)
+    source.write_text(f"{header}2026-12-10\n1.0 2.0\n")
+    timestamp = destination.stat().st_mtime_ns
+
+    incremental._copy_updated_table(source, destination)
+    assert destination.read_text() == original
+    assert destination.stat().st_mtime_ns == timestamp
+
+    source.write_text(f"{header}2026-12-10\n1.0 3.0\n")
+    incremental._copy_updated_table(source, destination)
+    assert destination.read_bytes() == source.read_bytes()
 
 
 def test_refresh_preserves_unchanged_files_and_rows_in_shared_tables(monkeypatch, tmp_path, caplog):

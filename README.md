@@ -199,6 +199,8 @@ The `Update generated EXFOR repositories` GitHub Actions workflow checks out
 entry hashes and update metadata with the last published revision. It converts
 only added and changed entries, removes deleted entries, and regenerates
 affected EXFORTABLES files. Shared tables retain rows from unchanged entries.
+When regenerated table content differs only in the `Date created` header,
+the existing file and its date are preserved, including during a full rebuild.
 When the published master revision matches the current one, conversion is skipped.
 
 Entry-level conversion failures are logged in GitHub Actions and the remaining
