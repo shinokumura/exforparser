@@ -217,6 +217,16 @@ on the first run, if the cache cannot be restored, or if the two publication
 markers disagree after a partial push. Set `bootstrap: true` only to force
 a full rebuild. SQLite is working data on the runner.
 
+When the workflow publishes to repositories owned by the workflow repository's
+owner, it also publishes a compressed SQLite snapshot as a GitHub Release.
+Both data repositories are pushed before the release is created. The previous
+release stays available while the new asset uploads. Download
+`exfortables.sqlite.gz` from the latest release and run
+`gzip -dk exfortables.sqlite.gz` to extract it. The compressed asset must be
+under 2 GiB. If the published revision has no release yet, the workflow can
+restore its SQLite cache and publish the snapshot. If that cache is unavailable,
+run with `publish: true` and `bootstrap: true`.
+
 ### Testing with forks
 
 Run the workflow manually with:
