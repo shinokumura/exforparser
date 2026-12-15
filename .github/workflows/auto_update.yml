@@ -41,8 +41,6 @@ env:
 jobs:
   update:
     if: github.event_name == 'workflow_dispatch' || vars.EXFOR_SCHEDULE_ENABLED == 'true'
-    permissions:
-      contents: write
     runs-on: ${{ vars.EXFOR_UPDATE_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 360
 
@@ -135,17 +133,21 @@ jobs:
         id: release
         if: env.PUBLISH_OUTPUTS == 'true' && env.DATA_REPOSITORY_OWNER == github.repository_owner
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DATA_REPOS_TOKEN }}
           REVISION: ${{ steps.baseline.outputs.revision }}
           REFRESH: ${{ steps.baseline.outputs.refresh }}
           SNAPSHOT: ${{ steps.baseline.outputs.snapshot }}
         shell: bash
         run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::DATA_REPOS_TOKEN is required to publish the SQLite release."
+            exit 1
+          fi
           if [[ "$REFRESH" == true ]]; then
             SNAPSHOT="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           fi
           tag="exfor-sqlite-${REVISION:0:12}-$SNAPSHOT"
-          if [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != false ]]; then
+          if [[ "$(gh release view "$tag" --repo "$DATA_REPOSITORY_OWNER/exfortables_py" --json isDraft --jq .isDraft)" != false ]]; then
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
           fi
 
@@ -237,7 +239,7 @@ jobs:
       - name: Publish SQLite download
         if: steps.release.outputs.tag != ''
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.DATA_REPOS_TOKEN }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           REVISION: ${{ steps.baseline.outputs.revision }}
         shell: bash
@@ -254,10 +256,19 @@ jobs:
             exit 1
           fi
 
-          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+          release_repo="$DATA_REPOSITORY_OWNER/exfortables_py"
+          tables_sha=$(git -C "$EXFORPARSER_DATA_DIR/EXFOR/exfortables_py" rev-parse HEAD)
+          json_sha=$(git -C "$EXFORPARSER_DATA_DIR/EXFOR/exfor_json" rev-parse HEAD)
+          notes=$(printf '%s\n' \
+            "SQLite snapshot for the following published data:" \
+            "- EXFOR master: https://github.com/$DATA_REPOSITORY_OWNER/exfor_master/commit/$REVISION" \
+            "- JSON: https://github.com/$DATA_REPOSITORY_OWNER/exfor_json/commit/$json_sha" \
+            "- EXFORTABLES: https://github.com/$release_repo/commit/$tables_sha" \
+            "" 'Extract with `gzip -dk exfortables.sqlite.gz`.')
+          if ! gh release view "$RELEASE_TAG" --repo "$release_repo" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$release_repo" --target "$tables_sha" --draft \
               --title "EXFOR SQLite ${REVISION:0:12}" \
-              --notes "SQLite snapshot for $DATA_REPOSITORY_OWNER/exfor_master at $REVISION. Download and decompress exfortables.sqlite.gz."
+              --notes "$notes"
           fi
-          gh release upload "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release upload "$RELEASE_TAG" "$asset" --repo "$release_repo" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$release_repo" --draft=false --latest
